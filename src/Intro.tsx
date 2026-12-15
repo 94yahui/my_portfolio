@@ -59,20 +59,53 @@ const t = {
 
 const cardIcons = [claudeIcon, phoneIcon, folderIcon, penIcon];
 
+const cartoons = {
+  spring: cartoonSpring,
+  summer: cartoonSummer,
+  winter: cartoonWinter,
+  fall: cartoonFall,
+  fall1: cartoonFall1,
+  rain: cartoonRain,
+  snow: cartoonSnow,
+};
+type CartoonKey = keyof typeof cartoons;
+
+// 上次的天气结果缓存起来，刷新时直接显示，不再先闪一下默认形象
+const WEATHER_CACHE_KEY = "hero-cartoon";
+const readCachedCartoon = (): CartoonKey | null => {
+  try {
+    const saved = localStorage.getItem(WEATHER_CACHE_KEY);
+    return saved && saved in cartoons ? (saved as CartoonKey) : null;
+  } catch {
+    return null;
+  }
+};
+
 const Intro = () => {
   const lang = useLang();
   const text = t[lang];
-  const [weatherImg, setWeatherImg] = useState(cartoonSpring);
+  // null = 还没拿到天气结果，此时人物保持隐藏（占位但不可见）
+  const [weatherKey, setWeatherKey] = useState<CartoonKey | null>(readCachedCartoon);
+  const [imgLoaded, setImgLoaded] = useState(false);
+
+  const setWeatherImg = (key: CartoonKey) => {
+    setWeatherKey(key);
+    try {
+      localStorage.setItem(WEATHER_CACHE_KEY, key);
+    } catch {
+      /* ignore */
+    }
+  };
 
   useEffect(() => {
     const fetchWeather = async () => {
       const currentMonth = new Date().getMonth() + 1;
 
-      const getFallbackSeasonImg = () => {
-        if (currentMonth >= 3 && currentMonth <= 5) return cartoonSpring;
-        if (currentMonth >= 6 && currentMonth <= 8) return cartoonSummer;
-        if (currentMonth >= 9 && currentMonth <= 11) return cartoonFall;
-        return cartoonWinter;
+      const getFallbackSeasonImg = (): CartoonKey => {
+        if (currentMonth >= 3 && currentMonth <= 5) return "spring";
+        if (currentMonth >= 6 && currentMonth <= 8) return "summer";
+        if (currentMonth >= 9 && currentMonth <= 11) return "fall";
+        return "winter";
       };
 
       try {
@@ -89,19 +122,19 @@ const Intro = () => {
         const condition = data.weather[0].main;
 
         if (["Rain", "Drizzle", "Thunderstorm"].includes(condition)) {
-          setWeatherImg(cartoonRain);
+          setWeatherImg("rain");
         } else if (condition === "Snow") {
-          setWeatherImg(cartoonSnow);
+          setWeatherImg("snow");
         } else if (temp <= 5) {
-          setWeatherImg(cartoonWinter);
+          setWeatherImg("winter");
         } else if (temp <= 10) {
-          setWeatherImg(cartoonFall1);
+          setWeatherImg("fall1");
         } else if (temp <= 15) {
-          setWeatherImg(cartoonFall);
+          setWeatherImg("fall");
         } else if (temp <= 20) {
-          setWeatherImg(cartoonSpring);
+          setWeatherImg("spring");
         } else {
-          setWeatherImg(cartoonSummer);
+          setWeatherImg("summer");
         }
       } catch (error) {
         console.error("Using fallback season logic:", error);
@@ -178,11 +211,20 @@ const Intro = () => {
       </div>
 
       <div className="md:block hidden self-end">
-        <img
-          src={weatherImg}
-          alt=""
-          className="relative z-30 w-150 rounded-r-2xl"
-        />
+        {/* 结果出来之前用透明占位撑住尺寸，避免布局跳动；图片加载完再淡入 */}
+        {weatherKey ? (
+          <img
+            key={weatherKey}
+            src={cartoons[weatherKey]}
+            alt=""
+            onLoad={() => setImgLoaded(true)}
+            className={`relative z-30 w-150 rounded-r-2xl transition-opacity duration-500 ${
+              imgLoaded ? "opacity-100" : "opacity-0"
+            }`}
+          />
+        ) : (
+          <div aria-hidden className="relative z-30 w-150 aspect-[800/1201]" />
+        )}
         <div className="absolute bottom-4 right-4 z-40 flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium text-white bg-black/40 backdrop-blur-sm border border-white/20">
           <div className="relative -left-1 flex items-center justify-center w-4 h-4">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-60 [animation-duration:2.5s]" />
